@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vriddhi | Photography and Film</title>
+  <meta name="description" content="Photography and film.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm"
+      }
+    }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="header">
+    <div class="container">
+      <svg class="brand-time" viewBox="0 0 401 228" aria-hidden="true">
+        <g transform="rotate(-24 200 114)">
+          <text id="tagline-1" x="200" y="112" text-anchor="middle"></text>
+          <text id="tagline-2" x="200" y="172" text-anchor="middle"></text>
+        </g>
+      </svg>
+      <div class="header-grid">
+        <div class="header-left"><button class="back-btn" type="button">Back</button></div>
+        <a class="logo" href="#" aria-label="Home"><span id="logo-text"></span></a>
+        <ul class="header-link-list" role="list" id="header-links"></ul>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-wrapper" id="main" data-home-active data-home-phase="loading">
+    <div class="ring-stage" aria-hidden="true"><canvas id="ring-canvas"></canvas></div>
+    <div class="intro-card-stage" aria-hidden="true"><canvas id="intro-canvas"></canvas></div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-text footer-left">© All rights reserved. <span id="footer-year"></span></div>
+        <nav class="nav clock-menu" aria-labelledby="menu-title" data-clock-menu
+             data-intro-locked="true" data-intro-state="categories">
+          <h2 class="sr-only" id="menu-title">Menu</h2>
+          <div class="clock-menu__viewport">
+            <ul class="clock-menu__dial" role="list"></ul>
+            <div class="clock-menu__clock" aria-hidden="true">
+              <span class="clock-menu__hand clock-menu__hand--hour"></span>
+              <span class="clock-menu__hand clock-menu__hand--minute"></span>
+              <span class="clock-menu__pin"></span>
+            </div>
+          </div>
+        </nav>
+        <div class="footer-text footer-right" id="footer-credit"></div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

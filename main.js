@@ -3,7 +3,8 @@ import { gsap } from 'gsap';
 import { SITE, MENU, INTRO_CARDS, CAROUSEL_MEDIA } from './media.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const INTRO_KEY = 'vriddhi_home_intro_complete';
+const INTRO_KEY = 'vriddhi_projects_intro_complete';
+const ACTIVE_PAGE = 'projects'; // the dial item this page highlights
 const mod = (a, n) => ((a % n) + n) % n;
 
 /* ================================================================
@@ -523,7 +524,7 @@ function createClockDial(nav, sections, categoryLabels) {
 
   const angles = [...sections.map(s => s.angle), ...sections.map(s => s.ghostAngle)];
   const links = sections.map(s => s.link);
-  const homeIndex = Math.max(links.indexOf('home'), 0);
+  const homeIndex = Math.max(links.indexOf(ACTIVE_PAGE), 0);
   const SLOT_OPACITY = [0.4, 0.4, 0.4, 1, 0.4, 0.1, 0.05, 0, 0.05, 0.1];
   const stops = SLOT_OPACITY.map((opacity, slot) => ({ opacity, slot }));
   stops.push({ opacity: SLOT_OPACITY[0], slot: SLOT_OPACITY.length });
@@ -566,7 +567,7 @@ function createClockDial(nav, sections, categoryLabels) {
     return 0.4;
   };
 
-  let current = 'home';
+  let current = ACTIVE_PAGE;
   const paint = () => {
     const len = items.length;
     for (const it of items) {
@@ -660,7 +661,7 @@ function createClockDial(nav, sections, categoryLabels) {
       applyZoom();
       gsap.set(clockEl, { rotation: 0 });
       placeAtShift(0);
-      current = 'home';
+      current = ACTIVE_PAGE;
       paint();
       gsap.set(items.map(i => i.label), { clearProps: 'opacity' });
       gsap.set(items.map(i => i.link), { clearProps: 'opacity' });
@@ -775,7 +776,7 @@ async function boot() {
   });
   const p = (0.56 + 0.96 * steps.length) / 1.1;
   at(p, () => {
-    dial.animateTo('home', 1.02 / 1.1);
+    dial.animateTo(ACTIVE_PAGE, 1.02 / 1.1);
     dial.zoomTo(1, 1.02 / 1.1, 'power4.inOut');
     const fade = dial.fadeOutCategoryLabels(1.1);
     const e = Math.max(2.4, p + (fade?.totalDuration() ?? 0));

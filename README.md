@@ -1,6 +1,7 @@
-# Vriddhi — home page
+# Vriddhi
 
-A rebuild of the meech213.com home page: the 3D ring of curved photo and video panels, the five-card intro, and the clock-dial menu.
+- `index.html` is the home page. It's a temporary placeholder until the new design is built.
+- `projects.html` is the projects page: a rebuild of the meech213.com home page, with the 3D ring of curved photo and video panels, the five-card intro, and the clock-dial menu.
 
 ## Run it
 
@@ -10,7 +11,7 @@ The textures need an HTTP server, so opening the file directly won't work:
 python3 -m http.server 5173
 ```
 
-Then open http://localhost:5173. The intro plays once per browser session. To see it again, clear the session storage or open a new tab.
+Then open http://localhost:5173, and http://localhost:5173/projects.html for the projects page. The projects intro plays once per browser session. To see it again, clear the session storage or open a new tab.
 
 ## Add your media
 
@@ -24,7 +25,8 @@ Videos should be MP4 (H.264), muted-friendly, and ideally under about 10 MB each
 
 ## Files
 
-- `index.html` is the markup.
+- `index.html` is the placeholder home page.
+- `projects.html` is the projects page markup.
 - `styles.css` holds the layout and dial styles.
 - `main.js` runs the Three.js ring, the intro choreography and the dial.
 - `media.js` is the content config.

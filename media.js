@@ -31,7 +31,7 @@ export const MENU = [
   { link: 'about', label: 'About', href: '#about', angle: 185, ghostAngle: 45 },
   { link: 'video', label: 'Video', href: '#video', angle: 218, ghostAngle: 67.5 },
   { link: 'photo', label: 'Photo', href: '#photo', angle: 270, ghostAngle: 90 },
-  { link: 'home', label: 'Home', href: '#', angle: 322, ghostAngle: 112.5 },
+  { link: 'projects', label: 'Projects', href: 'projects.html', angle: 322, ghostAngle: 112.5 },
   { link: 'book', label: 'Book', href: '#book', angle: 355, ghostAngle: 135 },
 ];
 
@@ -41,7 +41,7 @@ export const INTRO_CARDS = [
   { link: 'about', category: 'Fashion', src: '', aspect: 3 / 4 },
   { link: 'video', category: 'Beauty', src: '', aspect: 4 / 5 },
   { link: 'photo', category: 'Brands', src: '', aspect: 3 / 4 },
-  { link: 'home', category: 'Artist', src: '', aspect: 4 / 5 },
+  { link: 'projects', category: 'Artist', src: '', aspect: 4 / 5 },
   { link: 'book', category: 'Magazine', src: '', aspect: 0.774 },
 ];
 

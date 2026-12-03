@@ -1,24 +1,73 @@
+/* Projects page scene: the 3D media ring, the five-card intro and the
+   clock-dial menu. No work happens at import time: init(root) builds
+   everything inside the markup rendered by ProjectsPage.jsx and returns a
+   dispose() that tears all of it down (render loops, WebGL contexts, GPU
+   resources, gsap animations, listeners, videos, timers). */
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { SITE, MENU, INTRO_CARDS, CAROUSEL_MEDIA } from './media.js';
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const INTRO_KEY = 'vriddhi_projects_intro_complete';
+const INTRO_KEY = 'orphyne_projects_intro_complete';
 const ACTIVE_PAGE = 'projects'; // the dial item this page highlights
 const mod = (a, n) => ((a % n) + n) % n;
+
+/* Per-init lifecycle bookkeeping. Every resource the scene creates is
+   registered here so dispose() can release it, even if it was created after
+   dispose already ran (late async loads). */
+function createLife() {
+  const life = {
+    disposed: false,
+    anims: new Set(),     // gsap tweens / timelines
+    timers: new Set(),    // setTimeout ids
+    videos: new Set(),    // <video> elements
+    textures: new Set(),  // THREE textures
+    cleanups: [],         // misc teardown functions (run in reverse)
+    track(anim) { if (anim) life.anims.add(anim); return anim; },
+    on(target, type, fn, opts) {
+      target.addEventListener(type, fn, opts);
+      life.cleanups.push(() => target.removeEventListener(type, fn, opts));
+    },
+    texture(tex) {
+      if (!tex) return tex;
+      if (life.disposed) { tex.dispose(); return tex; }
+      life.textures.add(tex);
+      return tex;
+    },
+  };
+  return life;
+}
+
+function releaseVideo(video) {
+  try {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  } catch { /* ignore */ }
+}
 
 /* ================================================================
    Static chrome (header / footer text from config)
 ================================================================ */
-document.getElementById('tagline-1').textContent = SITE.tagline[0] || '';
-document.getElementById('tagline-2').textContent = SITE.tagline[1] || '';
-document.getElementById('logo-text').textContent = SITE.name;
-document.getElementById('footer-year').textContent = new Date().getFullYear();
-document.getElementById('header-links').innerHTML = SITE.links
-  .map(l => `<li class="header-link-item"><a class="header-link" href="${l.href}" target="_blank" rel="noreferrer">${l.label}</a></li>`)
-  .join('');
-document.getElementById('footer-credit').innerHTML =
-  `${SITE.credit.label} <a href="${SITE.credit.href}">${SITE.credit.name}</a>`;
+const CHROME_IDS = ['tagline-1', 'tagline-2', 'logo-text', 'footer-year', 'header-links', 'footer-credit'];
+
+function renderChrome(root) {
+  const $ = id => root.querySelector(`#${id}`);
+  $('tagline-1').textContent = SITE.tagline[0] || '';
+  $('tagline-2').textContent = SITE.tagline[1] || '';
+  $('logo-text').textContent = SITE.name;
+  $('footer-year').textContent = new Date().getFullYear();
+  $('header-links').innerHTML = SITE.links
+    .map(l => `<li class="header-link-item"><a class="header-link" href="${l.href}" target="_blank" rel="noreferrer">${l.label}</a></li>`)
+    .join('');
+  $('footer-credit').innerHTML =
+    `${SITE.credit.label} <a href="${SITE.credit.href}">${SITE.credit.name}</a>`;
+  return () => {
+    for (const id of CHROME_IDS) {
+      const el = $(id);
+      if (el) el.textContent = '';
+    }
+  };
+}
 
 /* ================================================================
    Media loading (real files or generated placeholders)
@@ -29,7 +78,7 @@ const PALETTE = [
   ['#e8e2d9', '#9c9289'], ['#a99f95', '#3e3934'],
 ];
 
-function makePlaceholder(item, index, animated) {
+function makePlaceholder(life, item, index, animated) {
   const aspect = item.aspect || 0.75;
   const w = 640;
   const h = Math.round(w / aspect);
@@ -75,38 +124,57 @@ function makePlaceholder(item, index, animated) {
     }
   };
   draw();
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = life.texture(new THREE.CanvasTexture(canvas));
   texture.colorSpace = THREE.SRGBColorSpace;
   return { texture, aspect, tick: animated ? (t) => { draw(t); texture.needsUpdate = true; } : null };
 }
 
-function loadImageTexture(url) {
+function loadImageTexture(life, url) {
   return new Promise(resolve => {
     new THREE.TextureLoader().load(
       url,
-      tex => { tex.colorSpace = THREE.SRGBColorSpace; resolve(tex); },
+      tex => { tex.colorSpace = THREE.SRGBColorSpace; resolve(life.texture(tex)); },
       undefined,
       () => resolve(null),
     );
   });
 }
 
-function loadVideoTexture(url) {
+function loadVideoTexture(life, url) {
   return new Promise(resolve => {
+    if (life.disposed) { resolve(null); return; }
     const video = document.createElement('video');
+    life.videos.add(video);
     Object.assign(video, { crossOrigin: 'anonymous', loop: true, muted: true, playsInline: true, preload: 'auto' });
     video.setAttribute('playsinline', '');
-    const done = ok => {
+    let settled = false;
+    let timer = 0;
+    const onLoaded = () => done(true);
+    const onError = () => done(false);
+    function done(ok) {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      if (!ok) { resolve(null); return; }
+      life.timers.delete(timer);
+      video.removeEventListener('loadeddata', onLoaded);
+      video.removeEventListener('error', onError);
+      delete video.__abortLoad;
+      if (!ok || life.disposed) {
+        life.videos.delete(video);
+        releaseVideo(video);
+        resolve(null);
+        return;
+      }
       video.pause();
-      const tex = new THREE.VideoTexture(video);
+      const tex = life.texture(new THREE.VideoTexture(video));
       tex.colorSpace = THREE.SRGBColorSpace;
       resolve(tex);
-    };
-    const timer = setTimeout(() => done(false), 15000);
-    video.addEventListener('loadeddata', () => done(true), { once: true });
-    video.addEventListener('error', () => done(false), { once: true });
+    }
+    timer = setTimeout(() => done(false), 15000);
+    life.timers.add(timer);
+    video.__abortLoad = () => done(false); // lets dispose() settle a pending load
+    video.addEventListener('loadeddata', onLoaded, { once: true });
+    video.addEventListener('error', onError, { once: true });
     video.src = url;
   });
 }
@@ -118,20 +186,20 @@ const sizeOf = tex => {
 
 /* Resolves to an entry {item, texture, aspect, video, tick}. Videos with
    a poster show the poster first and swap to the live video once ready. */
-async function loadEntry(item, index) {
+async function loadEntry(life, item, index) {
   const isVideo = item.type === 'video' || /\.(mp4|webm|ogg|mov)$/i.test(item.src || '');
   if (!item.src) {
-    const p = makePlaceholder(item, index, isVideo);
+    const p = makePlaceholder(life, item, index, isVideo);
     return { item, texture: p.texture, aspect: p.aspect, video: null, tick: p.tick };
   }
   if (isVideo) {
     const entry = { item, texture: null, aspect: item.aspect || 0.75, video: null, tick: null };
     if (item.poster) {
-      const poster = await loadImageTexture(item.poster);
+      const poster = await loadImageTexture(life, item.poster);
       if (poster) { entry.texture = poster; entry.aspect = sizeOf(poster); }
     }
-    const videoPromise = loadVideoTexture(item.src).then(vt => {
-      if (!vt) return;
+    const videoPromise = loadVideoTexture(life, item.src).then(vt => {
+      if (!vt || life.disposed) return;
       entry.texture = vt;
       entry.video = vt.image;
       entry.aspect = sizeOf(vt);
@@ -139,17 +207,53 @@ async function loadEntry(item, index) {
     });
     if (!entry.texture) await videoPromise;
     if (!entry.texture) {
-      const p = makePlaceholder(item, index, true);
+      const p = makePlaceholder(life, item, index, true);
       Object.assign(entry, { texture: p.texture, aspect: p.aspect, tick: p.tick });
     }
     return entry;
   }
-  const tex = await loadImageTexture(item.src);
+  const tex = await loadImageTexture(life, item.src);
   if (!tex) {
-    const p = makePlaceholder(item, index, false);
+    const p = makePlaceholder(life, item, index, false);
     return { item, texture: p.texture, aspect: p.aspect, video: null, tick: null };
   }
   return { item, texture: tex, aspect: sizeOf(tex), video: null, tick: null };
+}
+
+/* Releases a renderer's GL context exactly once. */
+function destroyRenderer(renderer) {
+  if (!renderer || renderer.__destroyed) return;
+  renderer.__destroyed = true;
+  renderer.setAnimationLoop(null);
+  renderer.renderLists?.dispose?.();
+  renderer.dispose();
+  try { renderer.forceContextLoss(); } catch { /* ignore */ }
+}
+
+function disposeMeshes(meshes) {
+  for (const mesh of meshes) {
+    mesh.geometry?.dispose();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mats.forEach(m => m?.dispose());
+    mesh.removeFromParent();
+  }
+}
+
+/* Same-origin hrefs go through the app router (PageTransition intercepts
+   <a> clicks); anything else keeps the original full navigation. */
+function navigateTo(root, href) {
+  let url;
+  try { url = new URL(href, window.location.href); } catch { return; }
+  if (url.origin === window.location.origin) {
+    const a = document.createElement('a');
+    a.href = url.pathname + url.search + url.hash;
+    a.style.display = 'none';
+    root.append(a);
+    a.click();
+    a.remove();
+  } else {
+    window.location.href = href;
+  }
 }
 
 /* ================================================================
@@ -179,14 +283,7 @@ const facingSlots = orbit => SLOTS
   .sort((a, b) => b.facing - a.facing)
   .map(s => s.index);
 
-const curveUniforms = {
-  curveFrequency: { value: O.curveFrequency },
-  curveStrength: { value: O.curveStrength },
-  depthCurveStrength: { value: O.depthCurveStrength },
-  scrollSpeed: { value: 0 },
-};
-
-function makeCurvedMaterial(texture) {
+function makeCurvedMaterial(texture, curveUniforms) {
   const mat = new THREE.MeshBasicMaterial({
     map: texture, transparent: true, opacity: 1, side: THREE.DoubleSide, toneMapped: false,
   });
@@ -208,8 +305,17 @@ function makeCurvedMaterial(texture) {
   return mat;
 }
 
-function createRing(canvas, entries) {
+function createRing(life, root, canvas, entries) {
+  // per-instance uniforms so nothing carries over between inits
+  const curveUniforms = {
+    curveFrequency: { value: O.curveFrequency },
+    curveStrength: { value: O.curveStrength },
+    depthCurveStrength: { value: O.depthCurveStrength },
+    scrollSpeed: { value: 0 },
+  };
+
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  life.cleanups.push(() => destroyRenderer(renderer)); // releases the context even if setup below throws
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -230,7 +336,7 @@ function createRing(canvas, entries) {
     const size = planeSize(entry.aspect);
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(size.width, size.height, O.segments, O.segments),
-      makeCurvedMaterial(entry.texture),
+      makeCurvedMaterial(entry.texture, curveUniforms),
     );
     mesh.material.opacity = 0;
     mesh.position.set(s.x, s.y, s.z);
@@ -258,18 +364,18 @@ function createRing(canvas, entries) {
   const addVelocity = d => {
     if (interactive) velocity = Math.max(-180, Math.min(180, velocity + d));
   };
-  window.addEventListener('wheel', e => addVelocity(0.18 * e.deltaY), { passive: true });
+  life.on(window, 'wheel', e => addVelocity(0.18 * e.deltaY), { passive: true });
 
   // touch / pen drag (mouse uses the wheel, like the reference)
   const drag = { id: null, axis: null, startX: 0, startY: 0, lastX: 0, lastY: 0 };
   let suppressClickUntil = 0;
-  canvas.addEventListener('pointerdown', e => {
+  life.on(canvas, 'pointerdown', e => {
     if (e.pointerType === 'mouse' || !interactive || drag.id !== null) return;
     Object.assign(drag, { id: e.pointerId, axis: null, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY });
     velocity = 0;
     canvas.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('pointermove', e => {
+  life.on(canvas, 'pointermove', e => {
     if (drag.id === e.pointerId) {
       let delta = 0;
       const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
@@ -290,9 +396,9 @@ function createRing(canvas, entries) {
     drag.id = null; drag.axis = null;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
   };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('lostpointercapture', endDrag);
+  life.on(canvas, 'pointerup', endDrag);
+  life.on(canvas, 'pointercancel', endDrag);
+  life.on(canvas, 'lostpointercapture', endDrag);
 
   // hover + click
   const raycaster = new THREE.Raycaster();
@@ -307,11 +413,11 @@ function createRing(canvas, entries) {
     if (!interactive) return;
     document.body.style.cursor = pick(e) ? 'pointer' : '';
   }
-  canvas.addEventListener('pointerleave', () => { document.body.style.cursor = ''; });
-  canvas.addEventListener('click', e => {
+  life.on(canvas, 'pointerleave', () => { document.body.style.cursor = ''; });
+  life.on(canvas, 'click', e => {
     if (!interactive || drag.axis || performance.now() < suppressClickUntil) return;
     const entry = pick(e);
-    if (entry?.item.href && entry.item.href !== '#') window.location.href = entry.item.href;
+    if (entry?.item.href && entry.item.href !== '#') navigateTo(root, entry.item.href);
   });
 
   const clock = new THREE.Clock();
@@ -381,7 +487,7 @@ function createRing(canvas, entries) {
   }
   renderer.setAnimationLoop(frame);
 
-  window.addEventListener('resize', () => {
+  life.on(window, 'resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -390,7 +496,7 @@ function createRing(canvas, entries) {
   return {
     setInteractive(v) { interactive = v; },
     reveal(t) {
-      const tl = gsap.timeline();
+      const tl = life.track(gsap.timeline());
       [...SLOTS.keys()]
         .sort((p, q) => SLOTS[q].y - SLOTS[p].y || SLOTS[p].x - SLOTS[q].x)
         .forEach((slot, i) => {
@@ -406,6 +512,13 @@ function createRing(canvas, entries) {
           tl.to(mesh.material, { opacity: 1, duration: 0.48 * t, ease: 'power2.out' }, at + 0.03);
         });
       return tl;
+    },
+    dispose() {
+      interactive = false;
+      destroyRenderer(renderer);
+      meshes.forEach(m => gsap.killTweensOf([m.position, m.scale, m.material]));
+      disposeMeshes(meshes);
+      document.body.style.cursor = '';
     },
   };
 }
@@ -429,8 +542,9 @@ const CARD_MOBILE = [
   { x: 0.22, y: 0.56, z: 0.28, r: 23, s: 0.72 },
 ];
 
-function createIntroCards(stage, canvas, cardEntries) {
+function createIntroCards(life, stage, canvas, cardEntries) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  life.cleanups.push(() => destroyRenderer(renderer)); // releases the context even if setup below throws
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -480,9 +594,20 @@ function createIntroCards(stage, canvas, cardEntries) {
   window.addEventListener('resize', onResize);
   renderer.setAnimationLoop(() => renderer.render(scene, camera));
 
+  // runs when the exit animation ends, or from dispose(), whichever is first
+  let destroyed = false;
+  const destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    window.removeEventListener('resize', onResize);
+    destroyRenderer(renderer);
+    cards.forEach(m => gsap.killTweensOf([m.position, m.scale, m.material]));
+    disposeMeshes(cards);
+  };
+
   return {
     reveal(i) {
-      const tl = gsap.timeline();
+      const tl = life.track(gsap.timeline());
       const mesh = cards[i];
       if (!mesh) return tl;
       mesh.userData.revealed = true;
@@ -493,14 +618,12 @@ function createIntroCards(stage, canvas, cardEntries) {
       return tl;
     },
     exit() {
-      const tl = gsap.timeline({
+      const tl = life.track(gsap.timeline({
         onComplete: () => {
-          renderer.setAnimationLoop(null);
-          window.removeEventListener('resize', onResize);
-          renderer.dispose();
+          destroy();
           stage.remove();
         },
-      });
+      }));
       cards.forEach((mesh, r) => {
         const at = (0.04 + 0.11 * r) / 1.1;
         const d = 0.28 / 1.1;
@@ -511,16 +634,21 @@ function createIntroCards(stage, canvas, cardEntries) {
       tl.to(stage, { opacity: 0, filter: 'blur(8px)', duration: 0.72 / 1.1, ease: 'power2.inOut' }, 0.18 / 1.1);
       return tl;
     },
+    dispose() {
+      gsap.killTweensOf(stage);
+      destroy();
+    },
   };
 }
 
 /* ================================================================
    Clock dial menu
 ================================================================ */
-function createClockDial(nav, sections, categoryLabels) {
+function createClockDial(life, nav, sections, categoryLabels, reducedMotion) {
   const viewport = nav.querySelector('.clock-menu__viewport');
   const dialList = nav.querySelector('.clock-menu__dial');
   const clockEl = nav.querySelector('.clock-menu__clock');
+  dialList.replaceChildren(); // idempotent if the same markup is ever reused
 
   const angles = [...sections.map(s => s.angle), ...sections.map(s => s.ghostAngle)];
   const links = sections.map(s => s.link);
@@ -528,6 +656,10 @@ function createClockDial(nav, sections, categoryLabels) {
   const SLOT_OPACITY = [0.4, 0.4, 0.4, 1, 0.4, 0.1, 0.05, 0, 0.05, 0.1];
   const stops = SLOT_OPACITY.map((opacity, slot) => ({ opacity, slot }));
   stops.push({ opacity: SLOT_OPACITY[0], slot: SLOT_OPACITY.length });
+
+  const onLinkClick = e => {
+    if (nav.dataset.introLocked === 'true') e.preventDefault();
+  };
 
   const items = [...sections, ...sections].map((s, l) => {
     const ghost = l >= sections.length;
@@ -543,9 +675,7 @@ function createClockDial(nav, sections, categoryLabels) {
     a.href = s.href;
     a.textContent = s.label;
     if (ghost) a.tabIndex = -1;
-    a.addEventListener('click', e => {
-      if (nav.dataset.introLocked === 'true') e.preventDefault();
-    });
+    life.on(a, 'click', onLinkClick);
     li.append(label, a);
     dialList.append(li);
     return { node: li, label, link: a, ghost, name: links[l % links.length], angle: angles[l], slotPosition: l, targetSlotPosition: l };
@@ -627,7 +757,7 @@ function createClockDial(nav, sections, categoryLabels) {
     current = target;
     if (!steps) return null;
     tl?.progress(1).kill();
-    tl = gsap.timeline({
+    tl = life.track(gsap.timeline({
       defaults: { duration: reducedMotion ? 0.01 : duration, ease: reducedMotion ? 'none' : ease },
       onUpdate: paint,
       onComplete: () => {
@@ -638,7 +768,7 @@ function createClockDial(nav, sections, categoryLabels) {
         paint();
         gsap.set(clockEl, { rotation: 0 });
       },
-    });
+    }));
     tl.fromTo(clockEl, { rotation: 0 }, { rotation: -360 * Math.sign(steps) }, 0);
     for (const it of items) {
       const start = it.slotPosition;
@@ -653,7 +783,7 @@ function createClockDial(nav, sections, categoryLabels) {
   const api = {
     animateTo,
     zoomTo: (scale, duration, ease = 'power2.out') =>
-      gsap.to(zoom, { scale, duration, ease, onUpdate: applyZoom }),
+      life.track(gsap.to(zoom, { scale, duration, ease, onUpdate: applyZoom })),
     reset() {
       tl?.kill();
       gsap.killTweensOf(zoom);
@@ -670,25 +800,36 @@ function createClockDial(nav, sections, categoryLabels) {
     setLocked: v => { nav.dataset.introLocked = String(v); },
     fadeOutCategoryLabels(t = 1) {
       setState('transition');
-      return gsap.to(items.slice(0, sections.length).map(i => i.label), {
+      return life.track(gsap.to(items.slice(0, sections.length).map(i => i.label), {
         opacity: 0,
         duration: reducedMotion ? 0.01 : 0.24 / t,
         stagger: reducedMotion ? 0 : 0.018 / t,
         ease: 'power2.out',
         onComplete: () => setState('break'),
-      });
+      }));
     },
     fadeInPageLabels(t = 1) {
       setState('break');
       const links_ = items.filter(i => !i.ghost).map(i => i.link);
       gsap.set(links_, { opacity: 0 });
-      return gsap.to(links_, {
+      return life.track(gsap.to(links_, {
         opacity: 1,
         duration: reducedMotion ? 0.01 : 0.52 / t,
         stagger: reducedMotion ? 0 : 0.04 / t,
         ease: 'power2.out',
         onComplete: () => setState('pages'),
-      });
+      }));
+    },
+    dispose() {
+      tl?.kill();
+      tl = null;
+      gsap.killTweensOf(zoom);
+      gsap.killTweensOf([clockEl, viewport, ...items, ...items.map(i => i.label), ...items.map(i => i.link)]);
+      gsap.set([clockEl, viewport], { clearProps: 'transform' });
+      for (const it of items) it.node.remove();
+      nav.classList.remove('clock-menu--enhanced', 'clock-menu--ready');
+      nav.dataset.introLocked = 'true';
+      nav.dataset.introState = 'categories';
     },
   };
 
@@ -697,93 +838,140 @@ function createClockDial(nav, sections, categoryLabels) {
   paint();
   applyZoom();
   nav.classList.add('clock-menu--enhanced', 'clock-menu--ready');
-  window.addEventListener('resize', () => { measure(); applyZoom(); paint(); });
+  life.on(window, 'resize', () => { measure(); applyZoom(); paint(); });
   return api;
 }
 
 /* ================================================================
-   Boot + intro choreography
+   init: boot + intro choreography. Returns dispose().
 ================================================================ */
-async function boot() {
-  try { await document.fonts.load('40px Marcellus'); } catch { /* fallback font is fine */ }
-  await document.fonts.ready;
+export async function init(root) {
+  const life = createLife();
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ring = null, cards = null, dial = null, intro = null;
 
-  const main = document.getElementById('main');
-  const nav = document.querySelector('[data-clock-menu]');
-  let introDone = false;
-  try { introDone = sessionStorage.getItem(INTRO_KEY) === '1'; } catch { /* storage blocked */ }
-  const mode = introDone || reducedMotion || !INTRO_CARDS.length ? 'skip' : 'full';
+  const dispose = () => {
+    if (life.disposed) return;
+    life.disposed = true;
 
-  nav.dataset.introState = mode === 'skip' ? 'pages' : 'categories';
-  const categoryLabels = Object.fromEntries(INTRO_CARDS.map(c => [c.link, c.category]));
-  const dial = createClockDial(nav, MENU, categoryLabels);
+    intro?.kill();
+    for (const anim of life.anims) anim.kill();
+    life.anims.clear();
+    for (const id of life.timers) clearTimeout(id);
+    life.timers.clear();
 
-  const [ringEntries, cardEntries] = await Promise.all([
-    Promise.all(CAROUSEL_MEDIA.map((item, i) => loadEntry(item, i))),
-    mode === 'full'
-      ? Promise.all(CARD_ORDER.map((e, r) => INTRO_CARDS[e] ?? INTRO_CARDS[r]).filter(Boolean)
-        .map((item, i) => loadEntry({ ...item, title: item.category }, i + 3)))
-      : Promise.resolve([]),
-  ]);
+    cards?.dispose();
+    ring?.dispose();
+    dial?.dispose();
 
-  const ring = createRing(document.getElementById('ring-canvas'), ringEntries);
-  const stage = document.querySelector('.intro-card-stage');
-  const cards = mode === 'full'
-    ? createIntroCards(stage, document.getElementById('intro-canvas'), cardEntries)
-    : (stage.remove(), null);
+    for (const video of [...life.videos]) {
+      video.__abortLoad?.();
+      releaseVideo(video);
+    }
+    life.videos.clear();
+    for (const tex of life.textures) tex.dispose();
+    life.textures.clear();
 
-  main.dataset.homePhase = mode === 'full' ? 'intro' : 'loading';
-  dial.reset();
-  dial.setLocked(true);
+    life.cleanups.splice(0).reverse().forEach(fn => { try { fn(); } catch { /* ignore */ } });
 
-  const intro = gsap.timeline({ id: 'home-intro' });
-  const at = (time, fn) => intro.call(fn, [], time);
-
-  const finish = () => {
-    dial.setState('pages');
-    dial.setLocked(false);
-    try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* ignore */ }
-    ring.setInteractive(true);
-    main.dataset.homePhase = 'active';
+    const chromeEls = root.querySelectorAll('.header-grid, .footer-text');
+    gsap.killTweensOf(chromeEls);
+    gsap.set(chromeEls, { clearProps: 'opacity' });
+    const main = root.querySelector('#main');
+    if (main) main.dataset.homePhase = 'loading';
+    document.body.style.cursor = '';
   };
-  const revealRing = time => {
-    const t = (reducedMotion ? 0.4 : 0.98) / 1.1;
-    at(time, () => ring.reveal(t));
-    const end = time + 11 * Math.min(0.045, t / 18) + 0.78 * t;
-    at(end, finish);
-    at(mode === 'skip' ? end : time, () => {
-      gsap.to('.header-grid, .footer-text', {
-        opacity: 1,
-        duration: reducedMotion ? 0 : 0.65,
-        delay: reducedMotion ? 0 : 0.75,
+
+  try {
+    life.cleanups.push(renderChrome(root));
+
+    try { await document.fonts.load('40px Marcellus'); } catch { /* fallback font is fine */ }
+    await document.fonts.ready;
+    if (life.disposed) return dispose;
+
+    const main = root.querySelector('#main');
+    const nav = root.querySelector('[data-clock-menu]');
+    let introDone = false;
+    try { introDone = sessionStorage.getItem(INTRO_KEY) === '1'; } catch { /* storage blocked */ }
+    const mode = introDone || reducedMotion || !INTRO_CARDS.length ? 'skip' : 'full';
+
+    nav.dataset.introState = mode === 'skip' ? 'pages' : 'categories';
+    const categoryLabels = Object.fromEntries(INTRO_CARDS.map(c => [c.link, c.category]));
+    dial = createClockDial(life, nav, MENU, categoryLabels, reducedMotion);
+
+    const [ringEntries, cardEntries] = await Promise.all([
+      Promise.all(CAROUSEL_MEDIA.map((item, i) => loadEntry(life, item, i))),
+      mode === 'full'
+        ? Promise.all(CARD_ORDER.map((e, r) => INTRO_CARDS[e] ?? INTRO_CARDS[r]).filter(Boolean)
+          .map((item, i) => loadEntry(life, { ...item, title: item.category }, i + 3)))
+        : Promise.resolve([]),
+    ]);
+    if (life.disposed) return dispose; // late textures/videos are released by life
+
+    ring = createRing(life, root, root.querySelector('#ring-canvas'), ringEntries);
+    const stage = root.querySelector('.intro-card-stage');
+    if (mode === 'full') {
+      cards = createIntroCards(life, stage, root.querySelector('#intro-canvas'), cardEntries);
+    } else {
+      stage?.remove();
+    }
+
+    main.dataset.homePhase = mode === 'full' ? 'intro' : 'loading';
+    dial.reset();
+    dial.setLocked(true);
+
+    intro = life.track(gsap.timeline({ id: 'home-intro' }));
+    const at = (time, fn) => intro.call(fn, [], time);
+
+    const finish = () => {
+      dial.setState('pages');
+      dial.setLocked(false);
+      try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* ignore */ }
+      ring.setInteractive(true);
+      main.dataset.homePhase = 'active';
+    };
+    const revealRing = time => {
+      const t = (reducedMotion ? 0.4 : 0.98) / 1.1;
+      at(time, () => ring.reveal(t));
+      const end = time + 11 * Math.min(0.045, t / 18) + 0.78 * t;
+      at(end, finish);
+      at(mode === 'skip' ? end : time, () => {
+        life.track(gsap.to(root.querySelectorAll('.header-grid, .footer-text'), {
+          opacity: 1,
+          duration: reducedMotion ? 0 : 0.65,
+          delay: reducedMotion ? 0 : 0.75,
+        }));
       });
+    };
+
+    if (mode === 'skip') {
+      dial.setState('pages');
+      revealRing(0);
+      return dispose;
+    }
+
+    dial.setState('categories');
+    at(0, () => { dial.zoomTo(1.5, 0.9 / 1.1); cards.reveal(0); });
+    const steps = ['photo', 'video', 'about', 'book'];
+    steps.forEach((link, e) => {
+      const r = (0.56 + 0.96 * e) / 1.1;
+      at(r, () => dial.animateTo(link, 0.96 / 1.1));
+      at(r + 0.34 / 1.1, () => cards.reveal(e + 1));
     });
-  };
+    const p = (0.56 + 0.96 * steps.length) / 1.1;
+    at(p, () => {
+      dial.animateTo(ACTIVE_PAGE, 1.02 / 1.1);
+      dial.zoomTo(1, 1.02 / 1.1, 'power4.inOut');
+      const fade = dial.fadeOutCategoryLabels(1.1);
+      const e = Math.max(2.4, p + (fade?.totalDuration() ?? 0));
+      // schedule relative to the intro timeline's own clock
+      at(e, () => { dial.fadeInPageLabels(1.1); cards.exit(); });
+      revealRing(e + 0.98 / 1.1);
+    });
 
-  if (mode === 'skip') {
-    dial.setState('pages');
-    revealRing(0);
-    return;
+    return dispose;
+  } catch (err) {
+    dispose();
+    throw err;
   }
-
-  dial.setState('categories');
-  at(0, () => { dial.zoomTo(1.5, 0.9 / 1.1); cards.reveal(0); });
-  const steps = ['photo', 'video', 'about', 'book'];
-  steps.forEach((link, e) => {
-    const r = (0.56 + 0.96 * e) / 1.1;
-    at(r, () => dial.animateTo(link, 0.96 / 1.1));
-    at(r + 0.34 / 1.1, () => cards.reveal(e + 1));
-  });
-  const p = (0.56 + 0.96 * steps.length) / 1.1;
-  at(p, () => {
-    dial.animateTo(ACTIVE_PAGE, 1.02 / 1.1);
-    dial.zoomTo(1, 1.02 / 1.1, 'power4.inOut');
-    const fade = dial.fadeOutCategoryLabels(1.1);
-    const e = Math.max(2.4, p + (fade?.totalDuration() ?? 0));
-    // schedule relative to the intro timeline's own clock
-    at(e, () => { dial.fadeInPageLabels(1.1); cards.exit(); });
-    revealRing(e + 0.98 / 1.1);
-  });
 }
-
-boot();

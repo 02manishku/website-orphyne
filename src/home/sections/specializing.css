@@ -1,0 +1,131 @@
+/* SPECIALIZING — giant service lines, globe, glitch info box.
+   All selectors scoped to #sec-specializing (or the module-owned #spz-gbox-wrap). */
+
+#sec-specializing .spz-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/* ---- giant dark text (reference .giant: x -13, y 633 → root y 10) ---- */
+#sec-specializing .spz-giant {
+  --k: 1;            /* horizontal fit of the substitute display face (set in JS) */
+  --band-y: 4px;     /* hover band offset, centred on cap height (set in JS) */
+  --sq-va: 14px;     /* square marker vertical-align (set in JS) */
+  position: absolute; left: -13px; top: 10px; width: 1024px; z-index: 2;
+  font-family: var(--f-display);
+  font-size: 124px; line-height: 97px; letter-spacing: -6.8px;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none; -webkit-user-select: none;
+}
+#sec-specializing .spz-giant p {
+  position: relative;
+  margin: 0; height: 97px;
+  display: flex; justify-content: flex-end; align-items: flex-start;
+  white-space: nowrap;
+  color: #242424;
+  filter: url(#spz-thr);
+  transform-origin: 100% 50%;
+  transform: scaleX(var(--k));
+}
+#sec-specializing .spz-giant p.spz-static { cursor: default; pointer-events: none; }
+#sec-specializing .spz-giant p.spz-line {
+  cursor: pointer; pointer-events: auto;
+  transform: translateX(2px) scaleX(var(--k));
+  outline: none;
+}
+#sec-specializing .spz-giant .spz-st,
+#sec-specializing .spz-giant .seltxt { display: block; height: 97px; line-height: 97px; flex: 0 0 auto; }
+
+#sec-specializing .spz-giant .seltxt { position: relative; padding-right: 4px; margin-right: -4px; }
+/* grey band behind the active line */
+#sec-specializing .spz-giant .seltxt::before {
+  content: ''; position: absolute; left: 0; right: 0; top: var(--band-y); height: 97px;
+  background: transparent; z-index: -1; pointer-events: none;
+}
+/* square marker at the right edge of each line (kept square despite scaleX) */
+#sec-specializing .spz-giant .seltxt::after {
+  content: ''; display: inline-block;
+  width: calc(32px / var(--k)); height: 32px; margin-left: calc(18px / var(--k));
+  vertical-align: var(--sq-va); background: #242424;
+}
+#sec-specializing .spz-giant p.twp .seltxt::after { opacity: 0; }
+
+/* scroll highlight */
+#sec-specializing .spz-giant p.shov { filter: url(#spz-thr-hov) blur(1.1px); }
+#sec-specializing .spz-giant p.shov .seltxt { color: #000; }
+#sec-specializing .spz-giant p.shov .seltxt::before { background: #4a4a4a; }
+/* hover / tap wins */
+#sec-specializing .spz-giant p.hov { filter: url(#spz-thr-hov) blur(1.1px); }
+#sec-specializing .spz-giant p.hov .seltxt { color: #000; }
+#sec-specializing .spz-giant p.hov .seltxt::before { background: #818181; }
+#sec-specializing .spz-giant p.hov .seltxt::after,
+#sec-specializing .spz-giant p.shov .seltxt::after { background: #000; }
+#sec-specializing .spz-giant p.spz-line:focus-visible .seltxt::before { background: #4a4a4a; }
+#sec-specializing .spz-giant p.spz-line:focus-visible .seltxt { color: #000; }
+
+/* hover letter-scramble overlay: fixed cells, zero layout shift */
+#sec-specializing .spz-giant .spz-scr {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none; letter-spacing: 0; color: #000;
+}
+#sec-specializing .spz-giant .spz-scr > span { position: absolute; text-align: left; white-space: pre; }
+
+/* ---- globe zone (reference #globeZone: x 10, y 623 → root y 0, 1023×562) ---- */
+#sec-specializing .spz-globe {
+  position: absolute; left: 10px; top: 0; width: 1023px; height: 562px; z-index: 6;
+}
+#sec-specializing .spz-globe canvas { display: block; width: 100%; height: 100%; }
+
+/* ---- glitch info box (fixed, viewport-centred, scaled with the design) ---- */
+#spz-gbox-wrap {
+  position: fixed; left: 50%; top: 50%; width: 0; height: 0;
+  z-index: 60; pointer-events: none;
+}
+#spz-gbox-wrap .spz-gbox {
+  position: absolute; left: 0; top: 0;
+  width: 240px; min-height: 110px; margin: -55px 0 0 -120px;
+  display: none; box-sizing: border-box; overflow: hidden;
+  background: #000; border: 1px solid #a2a2a2; padding: 12px 14px;
+  font-family: var(--f-mono, 'Kode Mono', monospace);
+  font-size: 10px; line-height: 1.4; letter-spacing: .4px;
+  color: #a2a2a2; text-transform: uppercase; text-align: left;
+  pointer-events: auto;
+}
+#spz-gbox-wrap .spz-gbox.on { display: block; }
+#spz-gbox-wrap .spz-gbox.gx { animation: spz-gbx .5s steps(2, end); }
+#spz-gbox-wrap .spz-gbox.gxo { animation: spz-gbxout .5s steps(2, end) forwards; }
+#spz-gbox-wrap .gb-t { display: block; color: var(--red, #ff0000); margin-bottom: 4px; padding-right: 24px; }
+#spz-gbox-wrap .gb-d { display: block; }
+#spz-gbox-wrap .gb-x {
+  position: absolute; right: 6px; top: 6px; padding: 0; margin: 0;
+  background: none; border: 0; cursor: pointer;
+  font: inherit; color: #a2a2a2; letter-spacing: inherit;
+}
+#spz-gbox-wrap .gb-x:hover, #spz-gbox-wrap .gb-x:focus-visible { color: var(--red, #ff0000); outline: none; }
+
+@keyframes spz-gbx {
+  0%   { transform: translate(-6px, 2px) skewX(4deg); clip-path: inset(0 0 70% 0); opacity: .3; border-color: #ff0000; }
+  17%  { transform: translate(5px, -3px) skewX(-3deg); clip-path: inset(42% 0 18% 0); opacity: .7; }
+  34%  { transform: translate(-4px, 2px); clip-path: inset(12% 0 55% 0); opacity: .85; border-color: #a2a2a2; }
+  50%  { transform: translate(4px, -2px) skewX(2deg); clip-path: inset(55% 0 8% 0); opacity: .65; border-color: #ff0000; }
+  67%  { transform: translate(-2px, 1px); clip-path: inset(8% 0 35% 0); opacity: .9; border-color: #a2a2a2; }
+  84%  { transform: translate(2px, -1px); clip-path: inset(20% 0 12% 0); }
+  100% { transform: none; clip-path: inset(0); opacity: 1; }
+}
+@keyframes spz-gbxout {
+  0%   { transform: none; clip-path: inset(0); opacity: 1; }
+  20%  { transform: translate(9px, -4px) skewX(-9deg); clip-path: inset(12% 0 38% 0); opacity: .9; }
+  40%  { transform: translate(-13px, 6px); clip-path: inset(38% 0 28% 0); opacity: .7; }
+  60%  { transform: translate(6px, 0) scaleY(.22); clip-path: inset(46% 0 46% 0); opacity: .85; }
+  80%  { transform: scaleY(.06) scaleX(1.12); clip-path: inset(49% 0 49% 0); opacity: .5; }
+  100% { transform: scaleY(.02) scaleX(.55); opacity: 0; }
+}
+
+/* phone: bigger, tappable info box (reference mobile pass) */
+body.gb-mobile #spz-gbox-wrap .spz-gbox {
+  width: 574px; min-height: 186px; margin: -93px 0 0 -287px; padding: 20px 22px;
+  font-size: 20px; line-height: 1.45; letter-spacing: .6px;
+}
+body.gb-mobile #spz-gbox-wrap .gb-t { margin-bottom: 10px; padding-right: 46px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #spz-gbox-wrap .spz-gbox.gx, #spz-gbox-wrap .spz-gbox.gxo { animation-duration: .01s; }
+}

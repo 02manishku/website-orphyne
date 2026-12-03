@@ -13,9 +13,9 @@
 ------------------------------------------------------------------- */
 
 export const SITE = {
-  name: 'Vriddhi',
-  tagline: ["IT'S VRIDDHI'S", 'TIME'],
-  credit: { label: 'Site by', name: 'Vriddhi', href: '#' },
+  name: 'Orphyne',
+  tagline: ["IT'S ORPHYNE'S", 'TIME'],
+  credit: { label: 'Site by', name: 'Orphyne', href: '#' },
   links: [
     { label: 'Email', href: 'mailto:hello@example.com' },
     { label: 'Twitter', href: '#' },
@@ -31,7 +31,7 @@ export const MENU = [
   { link: 'about', label: 'About', href: '#about', angle: 185, ghostAngle: 45 },
   { link: 'video', label: 'Video', href: '#video', angle: 218, ghostAngle: 67.5 },
   { link: 'photo', label: 'Photo', href: '#photo', angle: 270, ghostAngle: 90 },
-  { link: 'projects', label: 'Projects', href: 'projects.html', angle: 322, ghostAngle: 112.5 },
+  { link: 'projects', label: 'Projects', href: '/projects', angle: 322, ghostAngle: 112.5 },
   { link: 'book', label: 'Book', href: '#book', angle: 355, ghostAngle: 135 },
 ];
 

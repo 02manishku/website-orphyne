@@ -1,5 +1,6 @@
-.DS_Store
-.claude/
 node_modules/
 dist/
-server/data/
+.DS_Store
+.claude/
+# raw source photos (93 MB); the site uses the web versions in public/img
+assets/

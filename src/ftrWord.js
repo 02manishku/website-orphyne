@@ -309,36 +309,37 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
     let mvx = ptr.dx / f, mvy = ptr.dy / f;
     ptr.dx = ptr.dy = 0;
     const ml = Math.hypot(mvx, mvy);
-    if (ml > 80) { mvx *= 80 / ml; mvy *= 80 / ml; }
+    if (ml > 40) { mvx *= 40 / ml; mvy *= 40 / ml; }
     if (ptr.has) {
       mx = ptr.cx - r.left; my = ptr.cy - r.top;
       over = mx > PADX - 24 && mx < PADX + W + 24 && my > PADY - 40 && my < PADY + H + 40;
     }
     if (tapHold > 0) tapHold -= f / 60;
     // moving the cursor over the word stirs all of it; resting lets it settle
-    const goal = tapHold > 0 ? 1 : over ? Math.min(1, ml / 10) : 0;
-    stir += (goal - stir) * Math.min(1, (goal > stir ? 0.2 : 0.035) * f);
+    const goal = tapHold > 0 ? 0.8 : over ? Math.min(0.6, ml / 40) : 0;
+    stir += (goal - stir) * Math.min(1, (goal > stir ? 0.12 : 0.14) * f);
 
     // tilt toward the pointer while it's over the word, otherwise sway slowly
     let ry, rx;
-    if (fine && over) { ry = ((mx - PADX) / W - 0.5) * 0.48; rx = -((my - PADY) / H - 0.5) * 0.14; }
+    if (fine && over) { ry = ((mx - PADX) / W - 0.5) * 0.26; rx = -((my - PADY) / H - 0.5) * 0.08; }
     else { ry = Math.sin(t * 0.3) * 0.09; rx = Math.sin(t * 0.21) * 0.035; }
-    rot.y += (ry - rot.y) * 0.05 * f;
-    rot.x += (rx - rot.x) * 0.05 * f;
+    rot.y += (ry - rot.y) * Math.min(1, 0.09 * f);
+    rot.x += (rx - rot.x) * Math.min(1, 0.09 * f);
 
     // a tap on touch screens kicks the dots out from the finger
     let tx0 = 0, ty0 = 0, tapOn = false;
     if (tap) { tx0 = tap.x - r.left; ty0 = tap.y - r.top; tapOn = true; tap = null; }
 
-    const R0 = W * 0.03, R1 = W * 0.1, iR = 1 / (R1 - R0);
+    const R0 = W * 0.025, R1 = W * 0.078, iR = 1 / (R1 - R0);
     const RT = W * 0.16;
-    const capF = W * 0.006;                       // max push per frame from the cursor
+    const capF = W * 0.0046;                      // max push per frame from the cursor
     const vmax = W * 0.014;
     const kf = (Math.PI * 2) / (W * 0.12), kt = (Math.PI * 2) / (W * 0.035), tf = t * 0.35;
     const flyFlow = W * 5e-5, turbBase = W * 3e-5;
-    const springBase = 0.011;
-    const damp = Math.pow(0.88, f);
-    const decay = f / (60 * 1.6);                 // stirred dots stay loose ~1.6 s
+    const formed = el > 4;
+    const springBase = formed ? 0.024 : 0.011;
+    const damp = Math.pow(formed ? 0.8 : 0.88, f);
+    const decay = f / (60 * (over ? 0.55 : 0.3)); // stirred dots stay loose ~0.5 s, ~0.3 s once the cursor leaves
     const drag = over && ml > 0.05;
     const sweep = W * 0.42, iSweep = 1 / (sweep * sweep);
 
@@ -349,7 +350,7 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
       if (drag) {
         const ddx = sx[i] - mx, ddy = sy[i] - my;
         // the whole word feels a gentle current in the direction the cursor moves
-        const wide = Math.exp(-(ddx * ddx) * iSweep) * 0.035;
+        const wide = Math.exp(-(ddx * ddx) * iSweep) * 0.016;
         ax += mvx * wide; ay += mvy * wide;
         // dots under the cursor are dragged along with it
         if (ddx < R1 && ddx > -R1 && ddy < R1 && ddy > -R1) {
@@ -357,10 +358,10 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
           if (d < R1) {
             let m = d <= R0 ? 1 : 1 - (d - R0) * iR;
             m = m * m * (3 - 2 * m);
-            let fx = mvx * 0.3 * m, fy = mvy * 0.3 * m;
+            let fx = mvx * 0.2 * m, fy = mvy * 0.2 * m;
             const fl = Math.sqrt(fx * fx + fy * fy);
             if (fl > capF) { fx *= capF / fl; fy *= capF / fl; }
-            fm = Math.min(1, fl / capF);
+            fm = Math.min(1, fl / capF) * 0.8;
             ax += fx; ay += fy; az -= Math.min(fl, capF) * 0.4;
           }
         }
@@ -376,7 +377,7 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
 
       // stirred dots stay loose for a while before the spring takes them home
       let s = sc[i];
-      const st = Math.min(1, fm * 2.5);
+      const st = Math.min(1, fm * 1.5);
       s = st > s ? s + (st - s) * Math.min(1, 0.25 * f) : Math.max(0, s - decay);
       sc[i] = s;
       let hold = Math.min(1, s / 0.35);
@@ -393,7 +394,7 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
       }
 
       // CPU flow only while a dot waits in the cloud or has been stirred (the calm drift is on the GPU)
-      const churn = fm * 2.6 + hold * 1.8 + stir * 1.2;
+      const churn = fm * 1.4 + hold * 0.9 + stir * 0.6;
       if (!live || churn > 0.02) {
         const qx = FR[0] * x + FR[1] * y + FR[2] * z;
         const qy = FR[3] * x + FR[4] * y + FR[5] * z;
@@ -426,7 +427,7 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
 
     project();
     // the calm drift grows while the cursor churns the word
-    draw(t - clock0, W * 0.0032 * (1 + stir * 1.3));
+    draw(t - clock0, W * 0.0032 * (1 + stir * 0.5));
 
     // if this device struggles, quietly simulate fewer dots
     if (el > 2.5) cost.sum += performance.now() - t0;
@@ -460,7 +461,7 @@ export function mountFooterWord(host, { reduced = false, fine = false } = {}) {
     const r = host.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 40 || e.clientY > r.bottom + 40) return;
     tap = { x: e.clientX, y: e.clientY };
-    tapHold = 1.4;
+    tapHold = 0.8;
     kick();
   };
   if (!reduced) {

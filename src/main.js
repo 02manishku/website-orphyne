@@ -36,7 +36,7 @@ const title = t => t.replace(/ (of|the) /gi, ' <em>$1</em> ').replace(/(^|\s)& /
 const lines = t => t.split('|').map(l => `<span class="ln"><span>${title(l)}</span></span>`).join('');
 const cred = list => `<dl class="cred">${list.map(([k, v]) => `<div><dt class="mono">${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const top = p => `<div class="ch__top mono"><span>N° ${p.no}</span><span>${p.kind}</span><span>${p.year}</span></div>`;
-const SPLIT = { aod: 'Anatomy|of Desire', atw: 'After|the White', sss: 'Skin, Sin|& System' };
+const SPLIT = { aod: 'Anatomy|of Lust', atw: 'After|the White', sss: 'Skin, Sin|& System' };
 
 /* ---------- project pages ---------- */
 const BODY = {
@@ -49,7 +49,7 @@ const BODY = {
     <div class="strip" aria-label="${p.title} gallery">
       <div class="strip__track">
         ${p.frames.slice(0, 11).map(k => fig(p, k)).join('')}
-        <div class="strip__word" aria-hidden="true"><em>desire</em></div>
+        <div class="strip__word" aria-hidden="true"><em>lust</em></div>
         ${p.frames.slice(11).map(k => fig(p, k)).join('')}
       </div>
       <div class="strip__hud mono" aria-hidden="true"><span>01</span><span class="strip__bar"><i></i></span><span>${String(p.frames.length).padStart(2, '0')} frames</span></div>
@@ -199,8 +199,11 @@ $('#app').innerHTML = `
 <main id="view"></main>
 
 <footer class="ftr" data-theme="ink">
-  <div class="ftr__mark"><p class="ftr__houseof">House of</p>${logo()}</div>
-  <div class="ftr__links"><a href="${BRAND.instagram}" target="_blank" rel="noopener">Instagram ↗</a><a href="${BRAND.linkedin}" target="_blank" rel="noopener">LinkedIn ↗</a><a href="#top" data-top>Back to top ↑</a></div>
+  <div class="ftr__mark"><p class="ftr__houseof">House of</p><div class="ftr__word">${logo()}</div></div>
+  <nav class="ftr__links mono" aria-label="Elsewhere">
+    <div class="ftr__social"><span class="ftr__lbl">Follow</span><a href="${BRAND.instagram}" target="_blank" rel="noopener">Instagram <i aria-hidden="true">↗</i></a><a href="${BRAND.linkedin}" target="_blank" rel="noopener">LinkedIn <i aria-hidden="true">↗</i></a></div>
+    <a class="ftr__top" href="#top" data-top>Back to top <i aria-hidden="true">↑</i></a>
+  </nav>
   <div class="ftr__base mono"><span>© 2026 ${BRAND.name}</span><span>${BRAND.line}</span></div>
 </footer>
 
@@ -223,6 +226,17 @@ $('#app').innerHTML = `
 
 document.body.classList.add('is-loading');
 const view = $('#view');
+
+/* footer wordmark: 3D bead sculpture, loaded only when the footer gets close */
+{
+  const word = $('.ftr__word');
+  const near = new IntersectionObserver(([en]) => {
+    if (!en.isIntersecting) return;
+    near.disconnect();
+    import('./ftrWord.js').then(m => m.mountFooterWord(word, { reduced: RM, fine: FINE })).catch(() => {});
+  }, { rootMargin: '0px 0px 900px 0px' });
+  near.observe(word);
+}
 
 /* ================= smooth scroll ================= */
 let lenis = null;

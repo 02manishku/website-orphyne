@@ -222,10 +222,25 @@ body::after {
 
 /* ---------- footer ---------- */
 .ftr { padding: clamp(80px, 12vh, 150px) var(--pad) 26px; display: grid; gap: clamp(40px, 7vw, 100px); overflow: hidden; }
-.ftr__links { display: flex; flex-wrap: wrap; gap: 14px clamp(26px, 5vw, 80px); font-family: var(--f-display); font-size: clamp(30px, 4.6vw, 76px); line-height: 1; letter-spacing: -.02em; }
-.ftr__links a { border-bottom: 1px solid transparent; transition: border-color .4s, color .4s; }
-.ftr__links a:hover { color: #d0463c; border-color: currentColor; }
+/* links: a quiet colophon row between hairlines, in the header's mono voice */
+.ftr__links { display: flex; align-items: center; justify-content: space-between; gap: 18px 40px; flex-wrap: wrap;
+  padding: 20px 0; border-top: 1px solid rgba(236, 231, 222, .16); border-bottom: 1px solid rgba(236, 231, 222, .16); }
+.ftr__social { display: flex; align-items: center; flex-wrap: wrap; gap: 6px clamp(22px, 3vw, 44px); }
+.ftr__lbl { opacity: .45; }
+.ftr__links a { position: relative; display: inline-flex; align-items: center; gap: .6em; padding: 8px 0; transition: color .4s var(--ease); }
+.ftr__links a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 4px; height: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: 100% 50%; transition: transform .6s var(--ease); }
+.ftr__links a i { font-style: normal; display: inline-block; transition: transform .5s var(--ease); }
+@media (hover: hover) {
+  .ftr__links a:hover { color: #d0463c; }
+  .ftr__links a:hover::after { transform: scaleX(1); transform-origin: 0 50%; }
+  .ftr__social a:hover i { transform: translate(2px, -2px); }
+  .ftr__top:hover i { transform: translateY(-3px); }
+}
 .ftr__base { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; opacity: .7; }
+.ftr { gap: clamp(40px, 6vw, 84px); }
+.ftr__links + .ftr__base { margin-top: calc(-1 * clamp(20px, 4vw, 56px)); }
+@media (max-width: 599px) { .ftr__lbl { width: 100%; } }
 
 /* ---------- lightbox ---------- */
 .lb { position: fixed; inset: 0; z-index: 80; background: rgba(6, 6, 6, .96); color: #ece7de; display: grid; grid-template-rows: auto 1fr auto; visibility: hidden; opacity: 0; }
@@ -346,6 +361,10 @@ body::after {
 /* ---------- footer mark ---------- */
 .ftr__mark { display: grid; gap: clamp(6px, 1vw, 16px); }
 .ftr__houseof { font-style: italic; font-weight: 300; font-size: clamp(24px, 3.4vw, 56px); line-height: 1; }
+/* 3D bead wordmark (src/ftrWord.js); the flat logo stays underneath for layout and screen readers */
+.ftr__word { position: relative; }
+.ftr__beads { position: absolute; pointer-events: none; }
+.ftr__word.has-beads .logo { opacity: 0; }
 
 /* ---------- progress: the real O from the wordmark ---------- */
 .prog { width: 64px; height: 64px; margin-top: -32px; }

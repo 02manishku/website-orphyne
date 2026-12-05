@@ -14,7 +14,7 @@ export const PROJECTS = [
   {
     id: 'aod',
     no: '01',
-    title: 'Anatomy of Desire',
+    title: 'Anatomy of Lust',
     kind: 'Editorial',
     year: '2026',
     theme: 'ink',
